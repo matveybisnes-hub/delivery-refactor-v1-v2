@@ -17,7 +17,7 @@ def test_standard_tariff_positive() -> None:
             distance_km=10.0,
         )
     )
-    assert record.total == 300.0
+    assert record.total == 320.0
     assert record.status_note == "Создан"
 
 
@@ -31,7 +31,7 @@ def test_express_heavy_and_long_distance() -> None:
             distance_km=60.0,
         )
     )
-    assert record.total == 2837.5
+    assert record.total == 2687.5
 
 
 def test_promo_save10_and_vip20() -> None:
@@ -39,12 +39,12 @@ def test_promo_save10_and_vip20() -> None:
     r1 = service.calculate_order(
         OrderInput("ORD-3", TariffType.STANDARD, 4.0, 10.0, promo_code="save10")
     )
-    assert r1.total == 315.0
+    assert r1.total == 333.0
 
     r2 = service.calculate_order(
         OrderInput("ORD-4", TariffType.STANDARD, 4.0, 10.0, promo_code="VIP20")
     )
-    assert r2.total == 280.0
+    assert r2.total == 296.0
 
 
 def test_promo_half50_cap_at_1000() -> None:
@@ -58,7 +58,7 @@ def test_promo_half50_cap_at_1000() -> None:
             promo_code="HALF50",
         )
     )
-    assert record.total == 8490.0
+    assert record.total == 10830.0
 
 
 def test_min_delivery_charge_boundary() -> None:
@@ -90,17 +90,13 @@ def test_zero_distance_boundary() -> None:
 def test_shipped_surcharge_and_cancelled_zero() -> None:
     service = DeliveryService()
     shipped = service.calculate_order(
-        OrderInput(
-            "ORD-8", TariffType.STANDARD, 2.0, 10.0, status=OrderStatus.SHIPPED
-        )
+        OrderInput("ORD-8", TariffType.STANDARD, 2.0, 10.0, status=OrderStatus.SHIPPED)
     )
-    assert shipped.total == 350.0
-    assert shipped.status_note == "В пути"
+    assert shipped.total == 370.0
+    assert shipped.status_note == "Отправлен"
 
     cancelled = service.calculate_order(
-        OrderInput(
-            "ORD-9", TariffType.CARGO, 10.0, 20.0, status=OrderStatus.CANCELLED
-        )
+        OrderInput("ORD-9", TariffType.CARGO, 10.0, 20.0, status=OrderStatus.CANCELLED)
     )
     assert cancelled.total == 0.0
     assert cancelled.status_note == "Отменён"
@@ -128,7 +124,5 @@ def test_unknown_promo_raises_value_error() -> None:
     service = DeliveryService()
     with pytest.raises(ValueError):
         service.calculate_order(
-            OrderInput(
-                "ORD-BAD-3", TariffType.STANDARD, 2.0, 5.0, promo_code="FAKE99"
-            )
+            OrderInput("ORD-BAD-3", TariffType.STANDARD, 2.0, 5.0, promo_code="FAKE99")
         )

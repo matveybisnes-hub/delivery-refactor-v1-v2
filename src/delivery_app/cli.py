@@ -1,46 +1,43 @@
-from pathlib import Path
+from __future__ import annotations
 
-from .models import OrderInput, OrderStatus, TariffType
-from .repository import JsonOrderRepository
-from .service import DeliveryService
+from delivery_app.models import OrderInput, OrderStatus, TariffType
+from delivery_app.service import DeliveryService
 
 
-def run_cli(storage_file: Path = Path("orders_v2.json")) -> None:
-    service = DeliveryService(JsonOrderRepository(storage_file))
-    print("=== Калькулятор доставки v2 ===")
+def run_cli(service: DeliveryService | None = None) -> None:
+    target_service = service or DeliveryService()
+    print("Калькулятор доставки v2 (введите 'exit' для выхода)")
+
     while True:
-        order_id = input("ID заказа (или exit): ").strip()
+        order_id = input("ID заказа: ").strip()
         if order_id.lower() == "exit":
             break
-        raw_tariff = (
-            input("Тариф (STANDARD/EXPRESS/CARGO/ECONOMY): ").strip().upper()
-            or "STANDARD"
+
+        tariff_raw = input("Тариф (STANDARD/EXPRESS/CARGO/ECONOMY): ").strip().upper()
+        weight_raw = input("Вес (кг): ").strip()
+        distance_raw = input("Дистанция (км): ").strip()
+        promo_raw = input("Промокод (или Enter): ").strip() or None
+        status_raw = (
+            input("Статус (NEW/IN_TRANSIT/DELIVERED/CANCELLED): ").strip().upper()
         )
+
         try:
-            weight_kg = float(input("Вес кг: ").strip() or "1")
-            distance_km = float(input("Дистанция км: ").strip() or "5")
-            promo_code = input("Промокод (или пусто): ").strip()
-            raw_status = (
-                input("Статус (NEW/PAID/SHIPPED/DELIVERED/CANCELLED): ")
-                .strip()
-                .upper()
-                or "NEW"
-            )
             order_input = OrderInput(
                 order_id=order_id,
-                tariff=TariffType(raw_tariff),
-                weight_kg=weight_kg,
-                distance_km=distance_km,
-                promo_code=promo_code,
-                status=OrderStatus(raw_status),
+                tariff=TariffType(tariff_raw),
+                weight_kg=float(weight_raw),
+                distance_km=float(distance_raw),
+                promo_code=promo_raw,
+                status=OrderStatus(status_raw or "NEW"),
             )
-            record = service.calculate_order(order_input)
+            record = target_service.calculate_order(order_input)
             print(
                 f"Заказ {record.order_id} ({record.tariff}): "
-                f"статус={record.status} [{record.status_note}], итого={record.total:.2f}"
+                f"статус={record.status} [{record.status_note}], "
+                f"итого={record.total:.2f}"
             )
         except ValueError as exc:
-            print(f"Ошибка ввода: {exc}")
+            print(f"Ошибка ввода или расчёта: {exc}")
 
 
 if __name__ == "__main__":

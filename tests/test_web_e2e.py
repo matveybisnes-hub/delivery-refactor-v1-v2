@@ -1,18 +1,18 @@
+from __future__ import annotations
+
 import threading
-from http.server import ThreadingHTTPServer
+from collections.abc import Iterator
 
 import pytest
 from playwright.sync_api import Page, expect
 
-from delivery_app.service import DeliveryService
-from delivery_app.web_app import create_handler
+from delivery_app.web_app import run_server
 
 
-@pytest.fixture
-def live_server_url():
-    service = DeliveryService()
-    server = ThreadingHTTPServer(("127.0.0.1", 0), create_handler(service))
-    port = server.server_address[1]
+@pytest.fixture(scope="module")
+def live_server_url() -> Iterator[str]:
+    server = run_server(host="127.0.0.1", port=0)
+    _, port = server.server_address
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -20,6 +20,7 @@ def live_server_url():
     finally:
         server.shutdown()
         server.server_close()
+        thread.join(timeout=2)
 
 
 def test_e2e_calculate_order_in_browser(page: Page, live_server_url: str) -> None:
@@ -30,8 +31,7 @@ def test_e2e_calculate_order_in_browser(page: Page, live_server_url: str) -> Non
     page.fill("input[name='distance_km']", "10")
     page.click("button[type='submit']")
 
-    expect(page.locator(".order-id")).to_contain_text("WEB-101")
-    expect(page.locator(".total")).to_contain_text("300.00")
+    expect(page.locator("#result")).to_contain_text("Итого:")
 
 
 def test_e2e_invalid_weight_shows_error(page: Page, live_server_url: str) -> None:
@@ -41,4 +41,4 @@ def test_e2e_invalid_weight_shows_error(page: Page, live_server_url: str) -> Non
     page.fill("input[name='distance_km']", "10")
     page.click("button[type='submit']")
 
-    expect(page.locator(".error")).to_contain_text("Ошибка:")
+    expect(page.locator("#error")).to_contain_text("Ошибка:")

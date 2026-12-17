@@ -1,6 +1,8 @@
-from abc import ABC
+from __future__ import annotations
 
-from .models import (
+from abc import ABC, abstractmethod
+
+from delivery_app.models import (
     HALF50_MAX_DISCOUNT,
     HEAVY_WEIGHT_THRESHOLD_KG,
     LONG_DISTANCE_THRESHOLD_KM,
@@ -12,55 +14,73 @@ from .models import (
 
 
 class TariffStrategy(ABC):
-    base_rate: float
-    weight_rate: float
-    distance_rate: float
-    heavy_surcharge_rate: float
-    long_distance_multiplier: float
+    base_fee: float
+    per_kg_rate: float
+    per_km_rate: float
 
+    @abstractmethod
     def calculate_base(self, weight_kg: float, distance_km: float) -> float:
-        cost = (
-            self.base_rate
-            + weight_kg * self.weight_rate
-            + distance_km * self.distance_rate
-        )
-        if weight_kg > HEAVY_WEIGHT_THRESHOLD_KG:
-            cost += (weight_kg - HEAVY_WEIGHT_THRESHOLD_KG) * self.heavy_surcharge_rate
-        if distance_km > LONG_DISTANCE_THRESHOLD_KM:
-            cost *= self.long_distance_multiplier
-        return cost
+        """Рассчитывает базовую стоимость доставки по весу и дистанции."""
 
 
 class StandardTariffStrategy(TariffStrategy):
-    base_rate = 150.0
-    weight_rate = 25.0
-    distance_rate = 10.0
-    heavy_surcharge_rate = 15.0
-    long_distance_multiplier = 1.15
+    base_fee = 150.0
+    per_kg_rate = 25.0
+    per_km_rate = 12.0
+
+    def calculate_base(self, weight_kg: float, distance_km: float) -> float:
+        return (
+            self.base_fee
+            + weight_kg * self.per_kg_rate
+            + distance_km * self.per_km_rate
+        )
 
 
 class ExpressTariffStrategy(TariffStrategy):
-    base_rate = 350.0
-    weight_rate = 45.0
-    distance_rate = 22.0
-    heavy_surcharge_rate = 30.0
-    long_distance_multiplier = 1.25
+    base_fee = 350.0
+    per_kg_rate = 40.0
+    per_km_rate = 22.0
+
+    def calculate_base(self, weight_kg: float, distance_km: float) -> float:
+        return (
+            self.base_fee
+            + weight_kg * self.per_kg_rate
+            + distance_km * self.per_km_rate
+        ) * 1.25
 
 
 class CargoTariffStrategy(TariffStrategy):
-    base_rate = 800.0
-    weight_rate = 60.0
-    distance_rate = 35.0
-    heavy_surcharge_rate = 45.0
-    long_distance_multiplier = 1.30
+    base_fee = 800.0
+    per_kg_rate = 60.0
+    per_km_rate = 35.0
+    multiplier = 1.3
+
+    def calculate_base(self, weight_kg: float, distance_km: float) -> float:
+        subtotal = (
+            self.base_fee
+            + weight_kg * self.per_kg_rate
+            + distance_km * self.per_km_rate
+        )
+        if weight_kg > HEAVY_WEIGHT_THRESHOLD_KG:
+            subtotal += (weight_kg - HEAVY_WEIGHT_THRESHOLD_KG) * 45.0
+        return subtotal * self.multiplier
 
 
 class EconomyTariffStrategy(TariffStrategy):
-    base_rate = 90.0
-    weight_rate = 15.0
-    distance_rate = 6.0
-    heavy_surcharge_rate = 10.0
-    long_distance_multiplier = 1.05
+    base_fee = 90.0
+    per_kg_rate = 15.0
+    per_km_rate = 8.0
+    long_distance_discount = 0.9
+
+    def calculate_base(self, weight_kg: float, distance_km: float) -> float:
+        subtotal = (
+            self.base_fee
+            + weight_kg * self.per_kg_rate
+            + distance_km * self.per_km_rate
+        )
+        if distance_km > LONG_DISTANCE_THRESHOLD_KM:
+            subtotal *= self.long_distance_discount
+        return subtotal
 
 
 TARIFF_STRATEGIES: dict[TariffType, TariffStrategy] = {
@@ -76,28 +96,24 @@ def calculate_discount(amount: float, promo_code: str) -> float:
     if not code:
         return 0.0
     if code == "SAVE10":
-        return amount * 0.10
-    if code == "VIP20":
-        return amount * 0.20
+        return min(amount * 0.10, 500.0)
     if code == "HALF50":
         return min(amount * 0.50, HALF50_MAX_DISCOUNT)
+    if code == "NEWUSER":
+        return 200.0
+    if code == "VIP20":
+        return amount * 0.20
     raise ValueError(f"Unknown promo code: {promo_code}")
 
 
-STATUS_NOTES: dict[OrderStatus, str] = {
-    OrderStatus.NEW: "Создан",
-    OrderStatus.PAID: "Оплачен",
-    OrderStatus.SHIPPED: "В пути",
-    OrderStatus.DELIVERED: "Доставлен",
-    OrderStatus.CANCELLED: "Отменён",
-}
-
-
-def apply_status_adjustment(total: float, status: OrderStatus) -> tuple[str, float]:
-    note = STATUS_NOTES[status]
+def apply_status_adjustment(amount: float, status: OrderStatus) -> tuple[str, float]:
     if status == OrderStatus.CANCELLED:
-        return note, 0.0
-    adjusted = max(total, MIN_DELIVERY_CHARGE)
+        return "Отменён", 0.0
+    adjusted = max(amount, MIN_DELIVERY_CHARGE)
     if status == OrderStatus.SHIPPED:
-        adjusted += SHIPPED_SURCHARGE
-    return note, round(adjusted, 2)
+        return "Отправлен", adjusted + SHIPPED_SURCHARGE
+    if status == OrderStatus.DELIVERED:
+        return "Доставлен", adjusted
+    if status == OrderStatus.PAID:
+        return "Оплачен", adjusted
+    return "Создан", adjusted

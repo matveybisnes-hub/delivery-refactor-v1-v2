@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .models import OrderInput, OrderRecord
 from .repository import JsonOrderRepository
 from .strategies import (
